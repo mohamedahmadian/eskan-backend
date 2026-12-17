@@ -5,16 +5,25 @@ import {
 } from '@nestjs/common';
 import {
   containsInsensitive,
+  normalizeSearchDigits,
   paginatedResult,
   paginationArgs,
 } from '../common/pagination';
+import {
+  isValidIranianNationalId,
+  normalizeNationalId,
+} from '../common/national-id';
 import { currentJalaliYear } from '../common/jalali-year';
 import { resolveSortOrder } from '../common/sort-query';
 import {
   IssuedLicenseStatus,
   Prisma,
 } from '../generated/prisma/client';
-import { withCaravanActiveFlag } from '../caravans/caravan-status';
+import {
+  CaravanStatus,
+  isCaravanActive,
+  withCaravanActiveFlag,
+} from '../caravans/caravan-status';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateIssuedLicenseDto } from './dto/create-issued-license.dto';
 import {
@@ -97,66 +106,63 @@ export class IssuedLicensesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async lookupManager(query: LookupCaravanManagerQueryDto) {
-    const nationalId = query.nationalId?.trim();
-    const caravanName = query.caravanName?.trim();
-    if (!nationalId && !caravanName) {
-      throw new BadRequestException('کد ملی یا نام کاروان را وارد کنید');
+    const q = query.q?.trim();
+    if (!q) {
+      throw new BadRequestException('نام، کد ملی یا نام کاروان را وارد کنید');
     }
 
-    if (nationalId) {
-      const manager = await this.prisma.user.findFirst({
-        where: {
-          nationalId,
-          userRoles: { some: { role: { code: 'CARAVAN_MANAGER' } } },
+    const nationalId = isValidIranianNationalId(q)
+      ? normalizeNationalId(q)
+      : undefined;
+    const digits = normalizeSearchDigits(q);
+    const activeCaravan = { status: CaravanStatus.ACTIVE };
+    const textMatch = [
+      { firstName: containsInsensitive(q) },
+      { lastName: containsInsensitive(q) },
+      { fullName: containsInsensitive(q) },
+      {
+        managedCaravans: {
+          some: { ...activeCaravan, name: containsInsensitive(q) },
         },
-        select: {
-          ...managerLookupSelect,
-          managedCaravans: {
-            where: caravanName
-              ? { name: containsInsensitive(caravanName) }
-              : undefined,
-            orderBy: [{ status: 'asc' }, { name: 'asc' }],
-            select: caravanLookupSelect,
-          },
-        },
-      });
+      },
+      ...(digits.length >= 3
+        ? [{ nationalId: containsInsensitive(digits) }]
+        : []),
+    ] satisfies Prisma.UserWhereInput[];
 
-      if (!manager) {
-        throw new NotFoundException('مدیر کاروان با این کد ملی یافت نشد');
-      }
-
-      const { managedCaravans, ...person } = manager;
-      return {
-        manager: person,
-        caravans: managedCaravans.map(withCaravanActiveFlag),
-      };
-    }
-
-    const caravans = await this.prisma.caravan.findMany({
-      where: { name: containsInsensitive(caravanName!) },
-      orderBy: [{ status: 'asc' }, { name: 'asc' }],
+    const managers = await this.prisma.user.findMany({
+      where: {
+        userRoles: { some: { role: { code: 'CARAVAN_MANAGER' } } },
+        OR: nationalId ? [{ nationalId }] : textMatch,
+      },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }],
       take: 50,
       select: {
-        ...caravanLookupSelect,
-        manager: { select: managerLookupSelect },
+        ...managerLookupSelect,
+        managedCaravans: {
+          where: activeCaravan,
+          orderBy: { name: 'asc' },
+          select: caravanLookupSelect,
+        },
       },
     });
-    if (!caravans.length) {
-      throw new NotFoundException('کاروانی با این نام یافت نشد');
+
+    const items = managers
+      .map(({ managedCaravans, ...person }) => ({
+        manager: person,
+        caravans: managedCaravans.map(withCaravanActiveFlag),
+      }))
+      .filter((item) => nationalId || item.caravans.length > 0);
+
+    if (!items.length) {
+      throw new NotFoundException(
+        nationalId
+          ? 'مدیر کاروان با این کد ملی یافت نشد'
+          : 'مدیر کاروان یا کاروان فعالی با این مشخصات یافت نشد',
+      );
     }
 
-    const withManager = caravans.filter((item) => item.manager);
-    const manager = withManager[0]?.manager ?? null;
-    if (!manager) {
-      throw new BadRequestException('کاروان یافت‌شده مدیر ندارد');
-    }
-
-    return {
-      manager,
-      caravans: caravans.map(({ manager: _manager, ...item }) =>
-        withCaravanActiveFlag(item),
-      ),
-    };
+    return { items };
   }
 
   async findAll(query: FindIssuedLicensesQueryDto) {
@@ -195,10 +201,13 @@ export class IssuedLicensesService {
   async create(dto: CreateIssuedLicenseDto, issuerUserId: string) {
     const caravan = await this.prisma.caravan.findFirst({
       where: { id: dto.caravanId },
-      select: { id: true, managerUserId: true },
+      select: { id: true, managerUserId: true, status: true },
     });
     if (!caravan) {
       throw new BadRequestException('کاروان انتخاب‌شده یافت نشد');
+    }
+    if (!isCaravanActive(caravan.status)) {
+      throw new BadRequestException('فقط برای کاروان فعال می‌توان مجوز صادر کرد');
     }
     if (!caravan.managerUserId) {
       throw new BadRequestException('این کاروان مدیر ندارد');

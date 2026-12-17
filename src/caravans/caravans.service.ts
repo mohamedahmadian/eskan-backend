@@ -1363,24 +1363,16 @@ export class CaravansService {
   }
 
   private resolveStatusUpdate(
-    current: { status: CaravanStatus; managerUserId: string | null },
+    current: { status: CaravanStatus },
     next: CaravanStatus | undefined,
     actor: Actor,
   ) {
     if (next === undefined) return undefined;
     if (isAdmin(actor)) return next;
-    if (current.managerUserId !== actor.id) {
-      throw new ForbiddenException('امکان تغییر وضعیت این کاروان وجود ندارد');
+    if (next !== current.status) {
+      throw new ForbiddenException('امکان تغییر وضعیت کاروان وجود ندارد');
     }
-    if (
-      current.status === CaravanStatus.PENDING_REVIEW ||
-      next === CaravanStatus.PENDING_REVIEW
-    ) {
-      throw new ForbiddenException(
-        'تا تأیید مدیریت امکان تغییر وضعیت کاروان وجود ندارد',
-      );
-    }
-    return next;
+    return undefined;
   }
 
   private serialize(row: CaravanRecord) {

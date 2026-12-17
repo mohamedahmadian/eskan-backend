@@ -86,6 +86,18 @@ function chunkArray<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
+function passwordChangeSmsBody(
+  fullName: string,
+  password: string,
+  isPilgrim: boolean,
+) {
+  return [
+    isPilgrim ? `زائر گرامی، ${fullName}` : `${fullName} گرامی`,
+    'نام کاربری: کد ملی یا شماره همراه',
+    `رمز عبور جدید: ${password}`,
+  ].join('\n');
+}
+
 const roleSelect = {
   id: true,
   code: true,
@@ -2069,7 +2081,7 @@ export class UsersService {
               officePhone: true,
               foundedYear: true,
               licenseNumber: true,
-              isActive: true,
+              status: true,
               city: { select: geoSelect },
               manager: { select: personSelect },
             },
@@ -2124,7 +2136,12 @@ export class UsersService {
         completedAt: row.completedAt?.toISOString() ?? null,
         insuranceStatus: row.members[0]?.insuranceStatus ?? null,
         isMember: row.members.length > 0,
-        caravan: row.caravan,
+        caravan: row.caravan
+          ? {
+              ...row.caravan,
+              isActive: isCaravanActive(row.caravan.status),
+            }
+          : null,
         group: row.group,
         caravanManager: row.caravanManager,
         createdBy: row.createdBy,
@@ -2152,12 +2169,7 @@ export class UsersService {
       try {
         await this.sms.send({
           phone: user.phone,
-          body: [
-            `زائر گرامی ${user.fullName}`,
-            'رمز عبور جدید سامانه اسکان:',
-            dto.password,
-            'ورود با کد ملی یا شماره همراه',
-          ].join('\n'),
+          body: passwordChangeSmsBody(user.fullName, dto.password, true),
           sentById: actorId,
         });
         smsQueued = true;
@@ -2192,12 +2204,7 @@ export class UsersService {
         const isPilgrim = user.roles.some((role) => role.code === 'PILGRIM');
         await this.sms.send({
           phone: user.phone,
-          body: [
-            isPilgrim ? `زائر گرامی ${user.fullName}` : `${user.fullName} گرامی`,
-            'رمز عبور جدید سامانه اسکان:',
-            dto.password,
-            'ورود با کد ملی یا شماره همراه',
-          ].join('\n'),
+          body: passwordChangeSmsBody(user.fullName, dto.password, isPilgrim),
           sentById: actorId,
         });
         smsQueued = true;
@@ -2525,12 +2532,7 @@ export class UsersService {
     const isPilgrim = user.roles.some((role) => role.code === 'PILGRIM');
     await this.sms.send({
       phone: user.phone,
-      body: [
-        isPilgrim ? `زائر گرامی ${user.fullName}` : `${user.fullName} گرامی`,
-        'رمز عبور جدید سامانه اسکان:',
-        password,
-        'ورود با کد ملی یا شماره همراه',
-      ].join('\n'),
+      body: passwordChangeSmsBody(user.fullName, password, isPilgrim),
       sentById: actorId,
     });
 

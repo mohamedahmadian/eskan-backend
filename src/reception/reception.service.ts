@@ -42,6 +42,8 @@ const visitReservationSelect = {
   year: true,
   type: true,
   status: true,
+  completedAt: true,
+  placementStatus: true,
   stayStartDate: true,
   stayEndDate: true,
   walkingStartDate: true,
@@ -663,9 +665,12 @@ export class ReceptionService {
       hasHonoraryService,
     };
 
-    const pilgrimVisits = memberships.map((item) =>
-      this.toVisit(item.reservation),
+    const managedReservationIds = new Set(
+      caravanReservations.map((item) => item.id),
     );
+    const pilgrimVisits = memberships
+      .filter((item) => !managedReservationIds.has(item.reservation.id))
+      .map((item) => this.toVisit(item.reservation));
     const showPilgrim = kinds.includes('pilgrim') || pilgrimVisits.length > 0;
 
     const showCaravan =
@@ -809,6 +814,8 @@ export class ReceptionService {
       year: reservation.year,
       type: reservation.type,
       status: reservation.status,
+      completedAt: reservation.completedAt?.toISOString() ?? null,
+      placementStatus: reservation.placementStatus,
       stayStartDate: toDateOnly(reservation.stayStartDate),
       stayEndDate: toDateOnly(reservation.stayEndDate),
       walkingStartDate: toDateOnly(reservation.walkingStartDate),
