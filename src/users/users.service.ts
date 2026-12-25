@@ -1295,6 +1295,55 @@ export class UsersService {
     }
   }
 
+  async createUnitManager(dto: {
+    firstName: string;
+    lastName: string;
+    phone: string;
+    password: string;
+    nationalId?: string | null;
+  }) {
+    const role = await this.prisma.role.findUnique({
+      where: { code: 'UNIT_MANAGER' },
+      select: { id: true },
+    });
+    if (!role) {
+      throw new BadRequestException('نقش مسئول واحد تعریف نشده است');
+    }
+    const phone = normalizeMobile(dto.phone);
+    if (!/^09\d{9}$/.test(phone)) {
+      throw new BadRequestException('شماره تلفن همراه معتبر نیست');
+    }
+    const firstName = dto.firstName.trim();
+    const lastName = dto.lastName.trim();
+    const nationalId = dto.nationalId?.trim() || null;
+    if (nationalId && !isValidIranianNationalId(nationalId)) {
+      throw new BadRequestException('کد ملی معتبر نیست');
+    }
+    await this.assertUniqueIdentity({ username: phone, phone, nationalId });
+    const passwordHash = await bcrypt.hash(dto.password, 10);
+
+    try {
+      const user = await this.prisma.user.create({
+        data: {
+          username: phone,
+          passwordHash,
+          firstName,
+          lastName,
+          fullName: joinFullName(firstName, lastName),
+          phone,
+          nationalId,
+          locale: 'fa',
+          status: UserStatus.ACTIVE,
+          userRoles: { create: { roleId: role.id } },
+        },
+        include: publicInclude,
+      });
+      return this.toPublicUser(user);
+    } catch (error) {
+      this.rethrowUnique(error);
+    }
+  }
+
   async update(id: string, dto: UpdateUserDto) {
     const current = await this.findOne(id);
 

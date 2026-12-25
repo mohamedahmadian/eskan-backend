@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client';
+import { createPgStream } from './pg-stream';
 
 @Injectable()
 export class PrismaService
@@ -11,6 +12,10 @@ export class PrismaService
     super({
       adapter: new PrismaPg({
         connectionString: process.env.DATABASE_URL as string,
+        stream: createPgStream,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10_000,
+        connectionTimeoutMillis: 12_000,
       }),
     });
   }

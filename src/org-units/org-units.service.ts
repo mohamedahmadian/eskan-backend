@@ -25,6 +25,7 @@ import {
   CreateOrgUnitDto,
   OrgUnitTranslationDto,
 } from './dto/create-org-unit.dto';
+import { CreateOrgUnitManagerDto } from './dto/create-org-unit-manager.dto';
 import { FindOrgUnitsQueryDto } from './dto/find-org-units-query.dto';
 import { FindUnitLiaisonsQueryDto } from './dto/find-unit-liaisons-query.dto';
 import {
@@ -77,6 +78,10 @@ export class OrgUnitsService {
     private readonly users: UsersService,
     private readonly sms: SmsService,
   ) {}
+
+  createManager(dto: CreateOrgUnitManagerDto) {
+    return this.users.createUnitManager(dto);
+  }
 
   async findAll(query: FindOrgUnitsQueryDto) {
     const where = this.listWhere(query);

@@ -17,6 +17,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { isAdmin } from '../auth/roles.util';
 import { CreateOrgUnitDto } from './dto/create-org-unit.dto';
+import { CreateOrgUnitManagerDto } from './dto/create-org-unit-manager.dto';
 import { FindOrgUnitsQueryDto } from './dto/find-org-units-query.dto';
 import { FindUnitLiaisonsQueryDto } from './dto/find-unit-liaisons-query.dto';
 import { InviteOrgUnitLiaisonsSmsDto } from './dto/invite-org-unit-liaisons-sms.dto';
@@ -75,6 +76,12 @@ export class OrgUnitsController {
   @Roles()
   findPublic() {
     return this.orgUnits.findPublic();
+  }
+
+  @Post('managers')
+  @Roles('ADMIN')
+  createManager(@Body() dto: CreateOrgUnitManagerDto) {
+    return this.orgUnits.createManager(dto);
   }
 
   @Get()
